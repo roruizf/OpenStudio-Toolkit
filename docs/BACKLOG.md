@@ -145,6 +145,112 @@ A done or rejected entry moves to **Closed** and stays there.
 - Status: new
 - Decision:
 
+### TK-011 · Stable combined opaque-material view missing for the construction Colab
+- Type: limitation
+- Found: 2026-10-28, Codex in OpenStudio-Colab, Summary of Construction Elements notebook,
+  toolkit v0.3.0 / OpenStudio 3.11.0
+- Evidence: the original notebook calls
+  `osm_objects.materials.get_all_opaque_material_objects_as_dataframe`. It is not an
+  `[[api]]` entry in `docs/contracts/v0.3.toml` and `dump.families()` has only
+  `material`, `material_no_mass` and `window_material_simple_glazing_system` for materials.
+  Reproduce after loading `tests/resources/small_office.osm` with VersionTranslator:
+  `get_all_opaque_material_objects_as_dataframe(model)` returns 23 rows, including
+  `Thermal Resistance {m2-K/W}`: 100mm Normalweight concrete floor = 0.043983 and
+  25mm Stucco = 0.035278 (rounded here). Code in materials.py calculates resistance from
+  thickness/conductivity for massive materials and combines the two material families.
+- Impact: a faithful construction notebook cannot use only the stable surface without
+  omitting an existing result or copying the combined view/calculation into the notebook.
+  The construction notebook is deferred; the first three review notebooks are envelope,
+  WWR and space areas/volumes. Proposal for Roberto: decide whether the combined reader
+  should enter the stable API in a later release.
+- Status: new
+- Decision:
+
+### TK-012 · Public read-only apply plan for model/task readiness
+- Type: proposal
+- Found: 2026-10-28, Codex, OpenStudio-Colab bounded lighting-update prototype, toolkit v0.3.0
+- Evidence: `transforms.apply.apply_mapping` calls private `_plan` before mutation, but the
+  v0.3 contract exposes no read-only planning API. The consumer currently uses stable model
+  views/generic records for its narrower readiness conditions. Reproduce the synthetic examples with
+  `../openstudio-colab/scripts/test_lighting_workflow.py --out /tmp/lighting-proof`:
+  shared definition, inherited SpaceType lighting, multiplier and unsupported workflow representation
+  are blocked before a child is written.
+- Impact: modelers should inspect applicable actions, refusal reasons, affected Spaces and definition
+  sharing before choosing to write a model. Each notebook should not need to maintain an independent
+  interpretation of the general apply preconditions.
+- Proposed contribution: expose a read-only `plan_mapping(parent, mapping, existing="update")`
+  returning serializable proposed actions and structured blockers (code, Space, family, relevant
+  object names/handles, expected/observed state, severity). Reuse the same validation as apply;
+  do not expose private SDK plan objects. Workflow-specific restrictions may remain consumer policy.
+  Validate parent hash/model records unchanged, no output file, ready/refused parity with apply,
+  shared/inherited/multiple/orphan/multiplier/zero cases, and complete refusal reporting. Candidate
+  interface and release scope require Roberto's approval; no implementation added in this session.
+- Status: new
+- Decision:
+
+### TK-013 · Explicit field-scope acceptance alongside requested load totals
+- Type: proposal
+- Found: 2026-10-28, Codex, OpenStudio-Colab synthetic two-room lighting update, toolkit v0.3.0
+- Evidence: target Office A = 120 W; control Office B = 240 W. After applying that request,
+  deliberately change the target LightsDefinition's Fraction Radiant from 0.3 to 0.6.
+  `compare_rows` still returns match for 120 W and `diff_rows` classifies both definition changes
+  as requested (`changed`), with zero `not_requested` rows, correctly following the v0.3 contract's
+  broad family/reach rule. The consumer's explicit Lighting Level-only policy rejects this candidate.
+  Reproduce `extra-target-property` with
+  `../openstudio-colab/scripts/test_lighting_workflow.py --out /tmp/lighting-proof`.
+- Impact: a modeller cannot treat matching totals or zero not_requested rows as proof that every
+  change is acceptable for a particular procedure. Current behavior is not a bug; the exact policy
+  must be applied in the consumer or supported as an optional capability.
+- Proposed contribution: optional acceptance policy describing permitted object/field edits,
+  additions/removals and identity requirements, evaluated against full diff rows and surfaced in
+  the verification report/JSON. Keep the existing broad requested classification intact. Test
+  correct value-only change, wrong total, other-Space change, extra same-definition property,
+  schedule/geometry changes and identity replacement. Do not claim normative compliance or
+  silently infer allowed changes from the mapping. Schema and release scope require Roberto's approval.
+- Status: new
+- Decision:
+
+### TK-014 · Prepare a private load definition without changing resolved loads
+- Type: proposal
+- Found: 2026-10-28, Codex, OpenStudio-Colab, fictional two-Space fixture, toolkit v0.3.0
+- Evidence: `../openstudio-colab/scripts/test_lighting_workflow.py --out /tmp/lighting-proof`
+  exercises `shared_definition` and blocks before apply. `transforms/apply.py::_existing_problem`
+  counts `definition.instances()` and rejects more than one instance; the v0.3 contract explicitly
+  restricts update to an unshared load/definition. No preparation API is listed in the release contract.
+  This is an intentional boundary, not a bug. Assumption: a separate, explicitly requested preparation
+  could make a selected Space's load independently editable while retaining the same resolved load.
+- Impact: a consumer could recommend an applicable preparation workflow before a value-only edit,
+  rather than leaving the modeller with a blocker or silently broadening the edit to other Spaces.
+- Proposed contribution: assess a public read-only plan and guarded child-model operation for making
+  one supported direct load definition independent. State the exact selected load, users of its current
+  definition, clone/reference changes and acceptance policy. Preserve the original definition for other
+  users, load/Space identity where justified, current resolved totals, multipliers, schedules and fractions.
+  Never silently split inherited SpaceType loads, unsupported representations or multiple-load targets.
+  Keep this separate from apply_mapping's current update contract. Generic support for People or electric
+  equipment is a scope decision, not assumed by this lighting proposal.
+- Acceptance example: a synthetic model has two Spaces whose direct lights share one definition.
+  Preparation creates exactly the justified definition and redirects only the selected light. Both
+  Spaces retain their pre-preparation totals and schedules; full topology-aware diff matches the explicit
+  object/reference allowance; references remain valid and parent hash unchanged. Wrong target, altered
+  fractions/schedules, collateral totals, orphan creation and unsupported inheritance must be rejected.
+  Reload the verified child and rerun the downstream task's readiness; preparation alone grants no
+  downstream approval. Consumer tracking: OpenStudio-Colab NB-009.
+- Status: new
+- Decision:
+
+### TK-015 · Repo description and README describe AI use as "a modelling agent"
+- Type: improvement
+- Found: 2026-12-07, Claude, GitHub repo page and `README.md`
+- Evidence: `gh repo view roruizf/OpenStudio-Toolkit --json description` returns "…Built to check a modelling
+  agent's work."; `README.md` line 4 says "Built to check the work of a modeling agent"; line 7 says "Built by
+  Roberto Ruiz".
+- Impact: public wording out of line with the author's other profiles, which describe AI use as AI-assisted
+  workflows run from Claude Code or Codex and give the name as "Roberto Ruiz Flores". Proposed description: "Read, compare and
+  change OpenStudio models and EnergyPlus results from Python or the CLI. Check every change, including those
+  made with AI." Fix with the next release, not on its own (Roberto, 2026-12-07).
+- Status: new
+- Decision: (Roberto)
+
 ## Closed
 
 ### TK-010 · Autosized fields read in two spellings
